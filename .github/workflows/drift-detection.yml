@@ -1,0 +1,41 @@
+name: Terraform drift detection
+
+on:
+  schedule:
+    - cron: "0 5 * * *"        # nightly
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  issues: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [staging, production]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}      # read-only role
+          aws-region: eu-west-1
+      - id: plan
+        working-directory: infra/terraform/envs/${{ matrix.env }}
+        run: |
+          terraform init -input=false
+          set +e
+          terraform plan -detailed-exitcode -input=false -lock=false
+          echo "code=$?" >> "$GITHUB_OUTPUT"      # 0 = no drift, 2 = drift, 1 = error
+      - name: Open an issue when drift is found
+        if: steps.plan.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Infrastructure drift detected: ${{ matrix.env }}" \
+            --body "Nightly plan found changes not in Git. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
