@@ -1,0 +1,30 @@
+# Prometheus-format alert rules (also usable with Amazon Managed Prometheus / Grafana).
+# SLO: 99.9% of requests succeed over 30 days  ->  error budget = 0.1%.
+# Multi-window, multi-burn-rate alerting (Beyer et al., 2018).
+groups:
+  - name: tallyo-slo
+    rules:
+      - record: job:http_error_ratio:rate5m
+        expr: sum(rate(http_requests_total{code="5xx"}[5m])) / sum(rate(http_requests_total[5m]))
+      - record: job:http_error_ratio:rate1h
+        expr: sum(rate(http_requests_total{code="5xx"}[1h])) / sum(rate(http_requests_total[1h]))
+      - record: job:http_error_ratio:rate30m
+        expr: sum(rate(http_requests_total{code="5xx"}[30m])) / sum(rate(http_requests_total[30m]))
+      - record: job:http_error_ratio:rate6h
+        expr: sum(rate(http_requests_total{code="5xx"}[6h])) / sum(rate(http_requests_total[6h]))
+
+      - alert: ErrorBudgetFastBurn          # 14.4x burn: 2% of budget in 1 hour -> page
+        expr: job:http_error_ratio:rate1h > (14.4 * 0.001) and job:http_error_ratio:rate5m > (14.4 * 0.001)
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "Burning the 30-day error budget 14x too fast"
+          runbook: "docs/runbook-high-error-rate.md"
+
+      - alert: ErrorBudgetSlowBurn          # 6x burn: 5% of budget in 6 hours -> ticket
+        expr: job:http_error_ratio:rate6h > (6 * 0.001) and job:http_error_ratio:rate30m > (6 * 0.001)
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Sustained error-budget burn"
+          runbook: "docs/runbook-high-error-rate.md"
