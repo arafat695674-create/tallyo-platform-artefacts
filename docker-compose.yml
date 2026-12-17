@@ -1,0 +1,31 @@
+# Local development environment: "docker compose up" gives every engineer the
+# same stack as CI. Production parity comes from the same image, not the same host.
+services:
+  api:
+    build:
+      context: .
+      args:
+        APP_VERSION: local
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgresql://tallyo:tallyo@db:5432/tallyo   # reserved for future use
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tallyo
+      POSTGRES_PASSWORD: tallyo       # local-only credential; never reused elsewhere
+      POSTGRES_DB: tallyo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tallyo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+volumes:
+  dbdata:
