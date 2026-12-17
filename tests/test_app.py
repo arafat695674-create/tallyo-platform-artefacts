@@ -47,6 +47,17 @@ class ApiIntegrationTests(unittest.TestCase):      # middle of the pyramid
             with urllib.request.urlopen(self.base + path) as resp:
                 self.assertEqual(resp.status, 200)
 
+    def test_not_ready_returns_503_but_stays_alive(self):
+        main._state["ready"] = False
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(self.base + "/readyz")
+            self.assertEqual(ctx.exception.code, 503)
+            with urllib.request.urlopen(self.base + "/healthz") as resp:
+                self.assertEqual(resp.status, 200)   # liveness unaffected
+        finally:
+            main._state["ready"] = True
+
     def test_create_booking_returns_201(self):
         with self._post({"customer": "Maria", "slot": "2027-01-10T10:00"}) as resp:
             self.assertEqual(resp.status, 201)

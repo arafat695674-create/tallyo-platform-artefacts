@@ -16,6 +16,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 _lock = threading.Lock()
 _bookings = []
 _counters = {"2xx": 0, "4xx": 0, "5xx": 0}
+_state = {"ready": True}   # set False while draining or when a dependency is down
 
 
 def validate_booking(payload):
@@ -69,7 +70,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/healthz":      # liveness: process is up
             self._send(200, json.dumps({"status": "ok", "version": VERSION}))
         elif self.path == "/readyz":     # readiness: safe to receive traffic
-            self._send(200, json.dumps({"ready": True}))
+            ready = _state["ready"]
+            self._send(200 if ready else 503, json.dumps({"ready": ready}))
         elif self.path == "/metrics":
             self._send(200, render_metrics(), "text/plain; version=0.0.4")
         elif self.path == "/api/v1/bookings":
