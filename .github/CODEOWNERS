@@ -1,0 +1,4 @@
+*                       @tallyo/engineering
+/infra/                 @tallyo/platform
+/.github/workflows/     @tallyo/platform
+/policy/                @tallyo/platform @tallyo/security

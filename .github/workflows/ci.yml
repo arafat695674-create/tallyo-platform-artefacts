@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least privilege by default; jobs elevate only where needed.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run tests with coverage gate (>= 80%)
+        run: |
+          python -m pip install --quiet coverage
+          coverage run --source=app -m unittest discover -s tests -t .
+          coverage report --fail-under=80
+
+  security:
+    name: Security scans (shift-left)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                       # full history for secret scanning
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Static analysis (CodeQL) - init
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python
+      - name: Static analysis (CodeQL) - analyse
+        uses: github/codeql-action/analyze@v3
+      - name: IaC and config scan (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  image:
+    name: Build and scan container image
+    needs: [test, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (tests run inside the build stage)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: tallyo-api:${{ github.sha }}
+          build-args: APP_VERSION=${{ github.sha }}
+      - name: Image vulnerability scan (fail on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: tallyo-api:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Smoke test the container
+        run: |
+          docker run -d --name smoke -p 8080:8080 tallyo-api:${{ github.sha }}
+          for i in $(seq 1 15); do
+            curl -fsS http://localhost:8080/healthz && exit 0
+            sleep 2
+          done
+          docker logs smoke; exit 1
+
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - run: terraform fmt -check -recursive infra
+      - run: |
+          cd infra/terraform/envs/staging
+          terraform init -backend=false
+          terraform validate
