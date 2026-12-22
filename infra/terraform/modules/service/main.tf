@@ -31,10 +31,10 @@ resource "aws_ecs_task_definition" "api" {
   execution_role_arn       = var.execution_role_arn
 
   container_definitions = jsonencode([{
-    name         = "api"
-    image        = var.image
-    essential    = true
-    portMappings = [{ containerPort = 8080 }]
+    name                   = "api"
+    image                  = var.image
+    essential              = true
+    portMappings           = [{ containerPort = 8080 }]
     readonlyRootFilesystem = true
     logConfiguration = {
       logDriver = "awslogs"

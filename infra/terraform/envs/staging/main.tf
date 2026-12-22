@@ -2,11 +2,11 @@ terraform {
   required_version = ">= 1.10"
 
   backend "s3" {
-    bucket       = "tallyo-tfstate-nonprod"   # versioned, encrypted, access-logged
+    bucket       = "tallyo-tfstate-nonprod" # versioned, encrypted, access-logged
     key          = "staging/service.tfstate"
     region       = "eu-west-1"
     encrypt      = true
-    use_lockfile = true                       # state locking (Terraform >= 1.10)
+    use_lockfile = true # state locking (Terraform >= 1.10)
   }
 }
 

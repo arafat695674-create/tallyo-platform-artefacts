@@ -55,7 +55,7 @@ jobs:
       - name: Static analysis (CodeQL) - analyse
         uses: github/codeql-action/analyze@v3
       - name: IaC and config scan (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: infra
@@ -78,7 +78,7 @@ jobs:
           tags: tallyo-api:${{ github.sha }}
           build-args: APP_VERSION=${{ github.sha }}
       - name: Image vulnerability scan (fail on HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: tallyo-api:${{ github.sha }}
           severity: HIGH,CRITICAL
